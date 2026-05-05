@@ -145,7 +145,7 @@ export class EmployeesService {
       },
     });
 
-    if (!employee == null) {
+    if (employee === null) {
       throw new BadRequestException('Employee not found');
     }
 
@@ -240,6 +240,36 @@ export class EmployeesService {
   }
 
   async updateEmployee(employeeId: number, dto: Partial<CreateEmployeeDto>) {
+    const employee = await this.getEmployeeWithUser(employeeId);
+
+    await this.validateEmployeeData(dto, employee);
+
+    const shouldDeactivateCredentials = this.shouldDeactivateCredentials(
+      dto.status || employee.status,
+      dto.dateOfExit,
+    );
+
+    await this.updateUserDetails(employee.userId, dto, shouldDeactivateCredentials);
+
+    const employeeUpdateData = this.buildEmployeeUpdateData(dto);
+
+    if (Object.keys(employeeUpdateData).length === 0) {
+      return { message: 'No updates provided' };
+    }
+
+    const updatedEmployee = await this.prisma.employee.update({
+      where: { id: employeeId },
+      data: employeeUpdateData,
+    });
+
+    if (dto.isExperienced) {
+      await this.upsertMandatoryExperiencedDocs();
+    }
+
+    return this.buildUpdateResponse(updatedEmployee, shouldDeactivateCredentials);
+  }
+
+  private async getEmployeeWithUser(employeeId: number) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
       include: { user: true },
@@ -249,21 +279,32 @@ export class EmployeesService {
       throw new BadRequestException('Employee not found');
     }
 
+    return employee;
+  }
+
+  private async validateEmployeeData(
+    dto: Partial<CreateEmployeeDto>,
+    employee: any,
+  ) {
     await this.validateEmpCode(dto.empCode, employee.empCode);
     await this.validateEmail(dto.email, employee.user.email, employee.userId);
+  }
 
-    const shouldDeactivateCredentials = this.shouldDeactivateCredentials(
-      dto.status || employee.status,
-      dto.dateOfExit,
-    );
-
+  private async updateUserDetails(
+    userId: number,
+    dto: Partial<CreateEmployeeDto>,
+    shouldDeactivateCredentials: boolean,
+  ) {
     const userUpdateData: any = {};
+
     if (dto.email !== undefined) userUpdateData.email = dto.email;
     if (dto.role !== undefined) userUpdateData.role = dto.role;
     if (shouldDeactivateCredentials) userUpdateData.isActive = false;
 
-    await this.updateUser(employee.userId, userUpdateData);
+    await this.updateUser(userId, userUpdateData);
+  }
 
+  private buildEmployeeUpdateData(dto: Partial<CreateEmployeeDto>) {
     const employeeUpdateData: any = {};
     const setIfDefined = (key: string, value: any) => {
       if (value !== undefined) {
@@ -321,21 +362,10 @@ export class EmployeesService {
       );
     }
 
-    if (Object.keys(employeeUpdateData).length === 0) {
-      return {
-        message: 'No updates provided',
-      };
-    }
+    return employeeUpdateData;
+  }
 
-    const updatedEmployee = await this.prisma.employee.update({
-      where: { id: employeeId },
-      data: employeeUpdateData,
-    });
-
-    if (dto.isExperienced === true) {
-      await this.upsertMandatoryExperiencedDocs();
-    }
-
+  private buildUpdateResponse(updatedEmployee: any, shouldDeactivateCredentials: boolean) {
     let message = 'Employee details updated successfully';
     if (shouldDeactivateCredentials) {
       message += ' | Employee credentials have been deactivated (isActive: false).';

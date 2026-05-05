@@ -72,8 +72,8 @@ async function main() {
   console.log('✅ Leave types created/updated successfully!');
 }
 
-// ✅ FIXED WRAPPER (no top-level await)
-async function run() {
+// ✅ FIX: wrap in async function
+(async () => {
   try {
     await main();
   } catch (e) {
@@ -82,6 +82,4 @@ async function run() {
   } finally {
     await prisma.$disconnect();
   }
-}
-
-run();
+})();

@@ -3,9 +3,20 @@ import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { PayrollCalculator } from './payroll.calculator';
 
+interface SavePayrollPayload {
+  emp: any;
+  salary: any;
+  calc: any;
+  month: number;
+  year: number;
+  workingDays: number;
+  presentDays: number;
+  lopDays: number;
+}
+
 @Injectable()
 export class PayrollScheduler {
-  constructor(private  readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
   @Cron('0 0 1 * *')
   async autoGeneratePayroll() {
@@ -46,7 +57,16 @@ export class PayrollScheduler {
         lopDays,
       );
 
-      await this.savePayrollData(emp, salary, calc, month, year, workingDays, presentDays, lopDays);
+      await this.savePayrollData({
+        emp,
+        salary,
+        calc,
+        month,
+        year,
+        workingDays,
+        presentDays,
+        lopDays,
+      });
     }
   }
 
@@ -61,6 +81,7 @@ export class PayrollScheduler {
 
   private calculateWorkingDays(startDate: Date, endDate: Date, holidays: Date[]): number {
     let workingDays = 0;
+
     for (
       let d = new Date(startDate);
       d <= endDate;
@@ -68,15 +89,22 @@ export class PayrollScheduler {
     ) {
       const day = d.getDay();
       const isWeekend = day === 0 || day === 6;
+
       const isHoliday = holidays.some(
         (h) => h.toDateString() === d.toDateString(),
       );
+
       if (!isWeekend && !isHoliday) workingDays++;
     }
+
     return workingDays;
   }
 
-  private async calculatePresentDays(employeeId: number, startDate: Date, endDate: Date): Promise<number> {
+  private async calculatePresentDays(
+    employeeId: number,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<number> {
     const attendanceRecords = await this.prisma.attendance.findMany({
       where: {
         employeeId,
@@ -91,7 +119,11 @@ export class PayrollScheduler {
     }, 0);
   }
 
-  private async calculateApprovedLeaveDays(employeeId: number, startDate: Date, endDate: Date): Promise<number> {
+  private async calculateApprovedLeaveDays(
+    employeeId: number,
+    startDate: Date,
+    endDate: Date,
+  ): Promise<number> {
     const leaves = await this.prisma.leave.findMany({
       where: {
         employeeId,
@@ -101,19 +133,24 @@ export class PayrollScheduler {
       },
     });
 
-    return leaves.reduce((totalDays, leave) => totalDays + (leave?.totalDays || 0), 0);
+    return leaves.reduce(
+      (totalDays, leave) => totalDays + (leave?.totalDays || 0),
+      0,
+    );
   }
 
-  private async savePayrollData(
-    emp: any,
-    salary: any,
-    calc: any,
-    month: number,
-    year: number,
-    workingDays: number,
-    presentDays: number,
-    lopDays: number,
-  ) {
+  private async savePayrollData(payload: SavePayrollPayload) {
+    const {
+      emp,
+      salary,
+      calc,
+      month,
+      year,
+      workingDays,
+      presentDays,
+      lopDays,
+    } = payload;
+
     await this.prisma.payroll.create({
       data: {
         employeeId: emp.id,
