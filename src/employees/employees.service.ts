@@ -7,7 +7,7 @@ import * as bcrypt from 'bcrypt';
 @Injectable()
 export class EmployeesService {
   constructor(
-    private  readonly prisma: PrismaService,
+    private readonly prisma: PrismaService,
     private readonly mailService: MailService,
   ) {}
 
@@ -20,7 +20,7 @@ export class EmployeesService {
       where: { email: dto.email },
     });
 
-    if (emailExists) {
+    if (emailExists !== null) {
       throw new BadRequestException('Email already exists');
     }
 
@@ -28,7 +28,7 @@ export class EmployeesService {
       where: { empCode: dto.empCode },
     });
 
-    if (empExists) {
+    if (empExists !== null) {
       throw new BadRequestException('Employee Code already exists');
     }
 
@@ -43,7 +43,6 @@ export class EmployeesService {
       },
     });
 
-    // transform incoming DTO values to types Prisma expects
     await this.prisma.employee.create({
       data: {
         userId: user.id,
@@ -53,52 +52,54 @@ export class EmployeesService {
         department: dto.department,
         designation: dto.designation,
         isExperienced: dto.isExperienced,
-
         employmentType: dto.employmentType,
         status: dto.status,
         sourceOfHire: dto.sourceOfHire,
-
-        // ensure ISO datetime (Prisma requires full timestamp)
-        dateOfJoining: dto.dateOfJoining
-          ? new Date(dto.dateOfJoining)
-          : undefined,
-
+        dateOfJoining:
+          dto.dateOfJoining !== undefined
+            ? new Date(dto.dateOfJoining)
+            : undefined,
         currentExperience:
-          dto.currentExperience != null
+          dto.currentExperience !== undefined && dto.currentExperience !== null
             ? Number(dto.currentExperience)
             : undefined,
         reportingManager: dto.reportingManager,
-
-        dateOfBirth: dto.dateOfBirth ? new Date(dto.dateOfBirth) : undefined,
-        age: dto.age != null ? Number(dto.age) : undefined,
+        dateOfBirth:
+          dto.dateOfBirth !== undefined
+            ? new Date(dto.dateOfBirth)
+            : undefined,
+        age:
+          dto.age !== undefined && dto.age !== null
+            ? Number(dto.age)
+            : undefined,
         gender: dto.gender,
-
         currentAddress: dto.currentAddress,
         permanentAddress: dto.permanentAddress,
         pincode: dto.pincode,
         city: dto.city,
-
         maritalStatus: dto.maritalStatus,
-
         phone: dto.phone,
         personalMobile: dto.personalMobile,
-
-        dateOfExit: dto.dateOfExit ? new Date(dto.dateOfExit) : undefined,
-
+        dateOfExit:
+          dto.dateOfExit !== undefined
+            ? new Date(dto.dateOfExit)
+            : undefined,
         panNumber: dto.panNumber,
         aadharNumber: dto.aadharNumber,
         pfNumber: dto.pfNumber,
         uanNumber: dto.uanNumber,
-
         bankAccountNumber: dto.bankAccountNumber,
         bankName: dto.bankName,
         ifscCode: dto.ifscCode,
-
         addedBy: addedByRole,
       },
     });
 
-    await this.mailService.sendEmployeeCredentials(dto.email, rawPassword, dto.firstName);
+    await this.mailService.sendEmployeeCredentials(
+      dto.email,
+      rawPassword,
+      dto.firstName,
+    );
 
     return {
       message: 'Employee created successfully',
@@ -108,7 +109,6 @@ export class EmployeesService {
     };
   }
 
-  // ✅ HR / ADMIN / MANAGER → Get all employees
   async getAllEmployees() {
     return this.prisma.employee.findMany({
       include: {
@@ -124,7 +124,6 @@ export class EmployeesService {
     });
   }
 
-  // ✅ Logged-in employee → Get own details
   async getMyDetails(userId: number) {
     const employee = await this.prisma.employee.findUnique({
       where: { userId },
@@ -153,7 +152,7 @@ export class EmployeesService {
   }
 
   async findByEmpCode(empCode: string) {
-    if (!empCode) {
+    if (empCode === undefined || empCode === '') {
       throw new BadRequestException('Employee code is required');
     }
 
@@ -162,42 +161,58 @@ export class EmployeesService {
       include: { user: true },
     });
 
-    if (!employee) {
+    if (employee === null) {
       throw new BadRequestException('Employee not found');
     }
 
     return employee;
   }
 
-  private async validateEmpCode(empCode?: string, currentEmpCode?: string) {
-    if (empCode && empCode !== currentEmpCode) {
+  private async validateEmpCode(
+    empCode?: string,
+    currentEmpCode?: string,
+  ) {
+    if (empCode !== undefined && empCode !== currentEmpCode) {
       const existingByCode = await this.prisma.employee.findUnique({
         where: { empCode },
       });
-      if (existingByCode) {
+
+      if (existingByCode !== null) {
         throw new BadRequestException('Employee code already exists');
       }
     }
   }
 
-  private async validateEmail(email?: string, currentEmail?: string, userId?: number) {
-    if (email && email !== currentEmail) {
+  private async validateEmail(
+    email?: string,
+    currentEmail?: string,
+    userId?: number,
+  ) {
+    if (email !== undefined && email !== currentEmail) {
       const existingEmail = await this.prisma.user.findUnique({
         where: { email },
       });
-      if (existingEmail && existingEmail.id !== userId) {
+
+      if (
+        existingEmail !== null &&
+        existingEmail.id !== userId
+      ) {
         throw new BadRequestException('Email already exists');
       }
     }
   }
 
-  private shouldDeactivateCredentials(status: string, dateOfExit?: string | Date): boolean {
+  private shouldDeactivateCredentials(
+    status: string,
+    dateOfExit?: string | Date,
+  ): boolean {
     let deactivate = false;
+
     if (status === 'INACTIVE') {
       deactivate = true;
     }
 
-    if (dateOfExit) {
+    if (dateOfExit !== undefined) {
       const exitDate = new Date(dateOfExit);
       const today = new Date();
       today.setHours(0, 0, 0, 0);
@@ -221,7 +236,11 @@ export class EmployeesService {
   }
 
   private async upsertMandatoryExperiencedDocs() {
-    const mandatoryExperiencedDocs = ['Payslip', 'Experience Letter', 'Relieving Letter'];
+    const mandatoryExperiencedDocs = [
+      'Payslip',
+      'Experience Letter',
+      'Relieving Letter',
+    ];
 
     await Promise.all(
       mandatoryExperiencedDocs.map((name) =>
@@ -239,34 +258,47 @@ export class EmployeesService {
     );
   }
 
-  async updateEmployee(employeeId: number, dto: Partial<CreateEmployeeDto>) {
+  async updateEmployee(
+    employeeId: number,
+    dto: Partial<CreateEmployeeDto>,
+  ) {
     const employee = await this.getEmployeeWithUser(employeeId);
 
     await this.validateEmployeeData(dto, employee);
 
-    const shouldDeactivateCredentials = this.shouldDeactivateCredentials(
-      dto.status || employee.status,
-      dto.dateOfExit,
+    const shouldDeactivateCredentials =
+      this.shouldDeactivateCredentials(
+        dto.status ?? employee.status,
+        dto.dateOfExit,
+      );
+
+    await this.updateUserDetails(
+      employee.userId,
+      dto,
+      shouldDeactivateCredentials,
     );
 
-    await this.updateUserDetails(employee.userId, dto, shouldDeactivateCredentials);
-
-    const employeeUpdateData = this.buildEmployeeUpdateData(dto);
+    const employeeUpdateData =
+      this.buildEmployeeUpdateData(dto);
 
     if (Object.keys(employeeUpdateData).length === 0) {
       return { message: 'No updates provided' };
     }
 
-    const updatedEmployee = await this.prisma.employee.update({
-      where: { id: employeeId },
-      data: employeeUpdateData,
-    });
+    const updatedEmployee =
+      await this.prisma.employee.update({
+        where: { id: employeeId },
+        data: employeeUpdateData,
+      });
 
-    if (dto.isExperienced) {
+    if (dto.isExperienced === true) {
       await this.upsertMandatoryExperiencedDocs();
     }
 
-    return this.buildUpdateResponse(updatedEmployee, shouldDeactivateCredentials);
+    return this.buildUpdateResponse(
+      updatedEmployee,
+      shouldDeactivateCredentials,
+    );
   }
 
   private async getEmployeeWithUser(employeeId: number) {
@@ -275,7 +307,7 @@ export class EmployeesService {
       include: { user: true },
     });
 
-    if (!employee) {
+    if (employee === null) {
       throw new BadRequestException('Employee not found');
     }
 
@@ -287,7 +319,11 @@ export class EmployeesService {
     employee: any,
   ) {
     await this.validateEmpCode(dto.empCode, employee.empCode);
-    await this.validateEmail(dto.email, employee.user.email, employee.userId);
+    await this.validateEmail(
+      dto.email,
+      employee.user.email,
+      employee.userId,
+    );
   }
 
   private async updateUserDetails(
@@ -299,13 +335,17 @@ export class EmployeesService {
 
     if (dto.email !== undefined) userUpdateData.email = dto.email;
     if (dto.role !== undefined) userUpdateData.role = dto.role;
-    if (shouldDeactivateCredentials) userUpdateData.isActive = false;
+    if (shouldDeactivateCredentials === true)
+      userUpdateData.isActive = false;
 
     await this.updateUser(userId, userUpdateData);
   }
 
-  private buildEmployeeUpdateData(dto: Partial<CreateEmployeeDto>) {
+  private buildEmployeeUpdateData(
+    dto: Partial<CreateEmployeeDto>,
+  ) {
     const employeeUpdateData: any = {};
+
     const setIfDefined = (key: string, value: any) => {
       if (value !== undefined) {
         employeeUpdateData[key] = value;
@@ -322,11 +362,15 @@ export class EmployeesService {
     setIfDefined('status', dto.status);
     setIfDefined('sourceOfHire', dto.sourceOfHire);
     setIfDefined('reportingManager', dto.reportingManager);
-    setIfDefined(
-      'currentExperience',
-      dto.currentExperience != null ? Number(dto.currentExperience) : undefined,
-    );
-    setIfDefined('age', dto.age != null ? Number(dto.age) : undefined);
+
+    if (dto.currentExperience !== undefined && dto.currentExperience !== null) {
+      setIfDefined('currentExperience', Number(dto.currentExperience));
+    }
+
+    if (dto.age !== undefined && dto.age !== null) {
+      setIfDefined('age', Number(dto.age));
+    }
+
     setIfDefined('gender', dto.gender);
     setIfDefined('currentAddress', dto.currentAddress);
     setIfDefined('permanentAddress', dto.permanentAddress);
@@ -346,29 +390,42 @@ export class EmployeesService {
     if (dto.dateOfJoining !== undefined) {
       setIfDefined(
         'dateOfJoining',
-        dto.dateOfJoining ? new Date(dto.dateOfJoining) : null,
+        dto.dateOfJoining !== null
+          ? new Date(dto.dateOfJoining)
+          : null,
       );
     }
+
     if (dto.dateOfBirth !== undefined) {
       setIfDefined(
         'dateOfBirth',
-        dto.dateOfBirth ? new Date(dto.dateOfBirth) : null,
+        dto.dateOfBirth !== null
+          ? new Date(dto.dateOfBirth)
+          : null,
       );
     }
+
     if (dto.dateOfExit !== undefined) {
       setIfDefined(
         'dateOfExit',
-        dto.dateOfExit ? new Date(dto.dateOfExit) : null,
+        dto.dateOfExit !== null
+          ? new Date(dto.dateOfExit)
+          : null,
       );
     }
 
     return employeeUpdateData;
   }
 
-  private buildUpdateResponse(updatedEmployee: any, shouldDeactivateCredentials: boolean) {
+  private buildUpdateResponse(
+    updatedEmployee: any,
+    shouldDeactivateCredentials: boolean,
+  ) {
     let message = 'Employee details updated successfully';
-    if (shouldDeactivateCredentials) {
-      message += ' | Employee credentials have been deactivated (isActive: false).';
+
+    if (shouldDeactivateCredentials === true) {
+      message +=
+        ' | Employee credentials have been deactivated (isActive: false).';
     }
 
     return {
@@ -381,7 +438,6 @@ export class EmployeesService {
     };
   }
 
-  // ✅ HR / ADMIN / MANAGER → Get detailed employee info by ID
   async getEmployeeDetailsById(employeeId: number) {
     const employee = await this.prisma.employee.findUnique({
       where: { id: employeeId },
@@ -404,22 +460,23 @@ export class EmployeesService {
       },
     });
 
-    if (!employee) {
+    if (employee === null) {
       throw new BadRequestException('Employee not found');
     }
 
     return employee;
   }
 
-  // ✅ Get employee ID by user ID (for logged-in user)
   async getEmployeeIdByUserId(userId: number) {
     const employee = await this.prisma.employee.findUnique({
       where: { userId },
       select: { id: true },
     });
 
-    if (!employee) {
-      throw new BadRequestException('Employee record not found for this user');
+    if (employee === null) {
+      throw new BadRequestException(
+        'Employee record not found for this user',
+      );
     }
 
     return { employeeId: employee.id };
