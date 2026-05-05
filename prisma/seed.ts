@@ -72,7 +72,6 @@ async function main() {
   console.log('✅ Leave types created/updated successfully!');
 }
 
-// ✅ FIX: wrap in async function
 (async () => {
   try {
     await main();

@@ -24,5 +24,5 @@ async function bootstrap() {
   console.log(`🔗 Frontend origin allowed: ${frontendUrl}`);
 }
 
-// ✅ This silences Sonar warning safely
-void bootstrap();
+// ✅ Correct way (no duplicate calls)
+bootstrap();
